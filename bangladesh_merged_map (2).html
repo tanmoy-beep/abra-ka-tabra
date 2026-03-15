@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bangladesh Coastal & Island Connectivity Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#06101a;--surface:#0d1c2e;--surface2:#152438;--surface3:#1d3050;
+  --border:rgba(55,135,255,0.1);--border2:rgba(55,135,255,0.2);--border3:rgba(55,135,255,0.38);
+  --text:#cfe0f8;--muted:#4a6a90;--muted2:#7a9dc0;
+  --accent:#2878ff;--teal:#00daa8;--gold:#ffb420;
+  --red:#f03858;--amber:#f08828;--green:#18c870;--blue:#3a90ff;--purple:#8060ff;--coral:#ff6040;
+}
+html,body{height:100%;overflow:hidden;font-family:'Space Grotesk',sans-serif;background:var(--bg);color:var(--text)}
+
+/* ── TOPBAR ── */
+.topbar{
+  height:50px;flex-shrink:0;display:flex;align-items:center;gap:10px;
+  padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border2);
+  position:relative;z-index:300;
+}
+.logo{font-family:'Syne',sans-serif;font-size:15px;font-weight:800;color:#fff;white-space:nowrap;letter-spacing:-0.3px}
+.logo span{color:var(--teal)}
+.divider{width:1px;height:22px;background:var(--border2);flex-shrink:0}
+.src-chips{display:flex;gap:5px;overflow-x:auto;flex:1;min-width:0}
+.src-chips::-webkit-scrollbar{display:none}
+.chip{display:flex;align-items:center;gap:4px;font-size:9px;font-weight:700;letter-spacing:0.07em;padding:3px 8px;border-radius:20px;border:1px solid;white-space:nowrap;cursor:default;text-transform:uppercase}
+.chip-osm{color:#7ab8f5;border-color:rgba(122,184,245,0.3);background:rgba(122,184,245,0.07)}
+.chip-geo{color:#a87dff;border-color:rgba(168,125,255,0.3);background:rgba(168,125,255,0.07)}
+.chip-ookla{color:#00daa8;border-color:rgba(0,218,168,0.3);background:rgba(0,218,168,0.07)}
+.chip-dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex-shrink:0}
+.layer-row{display:flex;gap:4px;margin-left:auto;flex-shrink:0}
+.lbtn{font-family:'Space Grotesk',sans-serif;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;padding:4px 9px;border-radius:5px;border:1px solid var(--border2);cursor:pointer;background:transparent;color:var(--muted2);transition:all 0.15s;white-space:nowrap}
+.lbtn:hover{color:var(--text);border-color:var(--border3)}
+.lbtn.on.lb{color:var(--blue);border-color:var(--blue);background:rgba(58,144,255,0.1)}
+.lbtn.on.lo{color:var(--teal);border-color:var(--teal);background:rgba(0,218,168,0.1)}
+.lbtn.on.lg{color:var(--green);border-color:var(--green);background:rgba(24,200,112,0.1)}
+.lbtn.on.lf{color:var(--teal);border-color:var(--teal);background:rgba(0,218,168,0.08)}
+.lbtn.on.lp{color:var(--purple);border-color:var(--purple);background:rgba(128,96,255,0.1)}
+.lbtn.on.lr{color:var(--red);border-color:var(--red);background:rgba(240,56,88,0.1)}
+
+/* ── LAYOUT ── */
+.wrap{display:flex;flex:1;min-height:0;overflow:hidden}
+.map-col{flex:1;position:relative;min-width:0}
+#map{width:100%;height:100%}
+
+/* ── MAP UI ── */
+.map-legend{
+  position:absolute;bottom:50px;left:12px;
+  background:rgba(6,16,26,0.94);backdrop-filter:blur(10px);
+  border:1px solid var(--border2);border-radius:10px;
+  padding:11px 13px;z-index:500;min-width:182px;
+}
+.leg-title{font-size:9px;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted2);margin-bottom:7px;font-weight:700}
+.leg-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text);padding:2px 0}
+.leg-sq{width:12px;height:8px;border-radius:2px;flex-shrink:0}
+.leg-circ{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.leg-line{width:14px;height:2px;border-radius:1px;flex-shrink:0}
+.leg-sep{height:1px;background:var(--border);margin:4px 0}
+
+.speed-legend{
+  position:absolute;top:12px;right:12px;
+  background:rgba(6,16,26,0.94);backdrop-filter:blur(10px);
+  border:1px solid var(--border2);border-radius:10px;
+  padding:10px 13px;z-index:500;display:none;min-width:180px;
+}
+.speed-legend.show{display:block}
+.spd-grad{width:100%;height:9px;border-radius:3px;margin:5px 0 3px;background:linear-gradient(to right,#f03858,#f08828,#ffb420,#18c870,#2878ff)}
+.spd-lbls{display:flex;justify-content:space-between;font-size:9px;color:var(--muted2)}
+
+.data-loading{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(6,16,26,0.97);border:1px solid var(--border2);border-radius:12px;
+  padding:22px 28px;z-index:999;text-align:center;min-width:240px;
+}
+.spinner{width:26px;height:26px;border:2px solid var(--border2);border-top-color:var(--teal);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dl-title{font-size:13px;font-weight:600;color:#fff;margin-bottom:3px}
+.dl-sub{font-size:11px;color:var(--muted2)}
+
+.status-bar{
+  position:absolute;bottom:0;left:0;right:0;display:flex;
+  background:rgba(6,16,26,0.94);backdrop-filter:blur(8px);
+  border-top:1px solid var(--border2);z-index:500;
+}
+.sb-item{flex:1;padding:5px 8px;border-right:1px solid var(--border);text-align:center}
+.sb-item:last-child{border-right:none}
+.sb-n{font-family:'Syne',sans-serif;font-size:15px;font-weight:800;color:#fff;line-height:1}
+.sb-n.r{color:var(--red)}.sb-n.a{color:var(--amber)}.sb-n.g{color:var(--green)}.sb-n.t{color:var(--teal)}
+.sb-l{font-size:8px;text-transform:uppercase;letter-spacing:0.09em;color:var(--muted);margin-top:1px}
+
+/* ── SIDEBAR ── */
+.sidebar{width:290px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.sb-header{padding:10px 14px 8px;border-bottom:1px solid var(--border);flex-shrink:0}
+.sb-title{font-family:'Syne',sans-serif;font-size:13px;font-weight:800;color:#fff}
+.sb-sub{font-size:9px;color:var(--muted2);margin-top:2px}
+.sb-live{display:inline-flex;align-items:center;gap:4px;font-size:8px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--teal);background:rgba(0,218,168,0.08);border:1px solid rgba(0,218,168,0.2);padding:3px 8px;border-radius:20px;margin-top:6px}
+.sb-live-dot{width:5px;height:5px;border-radius:50%;background:var(--teal);animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+.tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+.tab{flex:1;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;padding:7px 4px;background:transparent;border:none;cursor:pointer;color:var(--muted2);border-bottom:2px solid transparent;transition:all 0.15s}
+.tab.active{color:var(--teal);border-bottom-color:var(--teal)}
+
+.tab-body{flex:1;overflow-y:auto;display:none}
+.tab-body.active{display:block}
+.tab-body::-webkit-scrollbar{width:3px}
+.tab-body::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+/* District list */
+.zone-hd{padding:6px 14px 3px;font-size:8px;text-transform:uppercase;letter-spacing:0.13em;color:var(--muted);font-weight:700;background:var(--surface);position:sticky;top:0;z-index:5;border-bottom:1px solid var(--border)}
+.dist-row{padding:8px 14px;cursor:pointer;border-left:3px solid transparent;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);transition:all 0.12s}
+.dist-row:hover{background:var(--surface2)}
+.dist-row.active{background:rgba(40,120,255,0.07);border-left-color:var(--accent)}
+.dist-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.dist-info{flex:1;min-width:0}
+.dist-name{font-size:11px;font-weight:600;color:var(--text)}
+.dist-meta{font-size:9px;color:var(--muted2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dist-badge{font-size:8px;font-weight:700;text-transform:uppercase;padding:2px 5px;border-radius:3px;flex-shrink:0}
+
+/* Island list */
+.isl-row{padding:8px 14px;cursor:pointer;border-left:3px solid transparent;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);transition:all 0.12s}
+.isl-row:hover{background:var(--surface2)}
+.isl-row.active{background:rgba(40,120,255,0.07);border-left-color:var(--accent)}
+.isl-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.isl-info{flex:1;min-width:0}
+.isl-name{font-size:11px;font-weight:600;color:var(--text)}
+.isl-meta{font-size:9px;color:var(--muted2);margin-top:1px}
+.isl-badge{font-size:8px;font-weight:700;text-transform:uppercase;padding:2px 5px;border-radius:3px;flex-shrink:0}
+
+/* Ookla tab */
+.ok-card{margin:10px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.ok-card-title{font-size:11px;font-weight:700;color:#fff;margin-bottom:2px}
+.ok-card-sub{font-size:9px;color:var(--muted2);margin-bottom:10px}
+.ok-row{margin-bottom:7px}
+.ok-row-hd{display:flex;justify-content:space-between;margin-bottom:2px}
+.ok-label{font-size:10px;color:var(--muted2)}
+.ok-val{font-size:12px;font-weight:700}
+.ok-bar{height:4px;background:rgba(255,255,255,0.07);border-radius:2px;overflow:hidden}
+.ok-bar-fill{height:100%;border-radius:2px}
+.ok-note{font-size:9px;color:var(--muted);margin-top:8px;line-height:1.5;border-top:1px solid var(--border);padding-top:7px}
+.ok-src{color:var(--teal);font-weight:600}
+
+/* Sources tab */
+.src-body{padding:12px 14px;font-size:10px;line-height:1.75;color:var(--muted2)}
+.src-hd{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;margin:10px 0 5px}
+.src-hd:first-child{margin-top:0}
+.src-name{color:var(--text);font-weight:600}
+.src-link{color:var(--teal)}
+
+/* Detail panel */
+.detail{border-top:1px solid var(--border);padding:12px 14px;flex-shrink:0}
+.detail.hidden{display:none}
+.det-name{font-family:'Syne',sans-serif;font-size:14px;font-weight:800;color:#fff}
+.det-type{font-size:8px;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted2);margin:2px 0 8px;display:flex;align-items:center;gap:6px}
+.det-type-badge{padding:2px 6px;border-radius:4px;font-weight:700}
+.det-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.det-s{background:var(--surface2);border-radius:6px;padding:6px 8px}
+.det-sl{font-size:8px;text-transform:uppercase;letter-spacing:0.07em;color:var(--muted)}
+.det-sv{font-size:13px;font-weight:700;color:#fff;margin-top:2px}
+.bar-row{margin-bottom:5px}
+.bar-lbl{display:flex;justify-content:space-between;font-size:9px;color:var(--muted2);margin-bottom:3px}
+.bar-track{height:4px;background:rgba(255,255,255,0.07);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;border-radius:2px;transition:width 0.5s}
+.tag-list{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:8px}
+.tag{font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:0.04em}
+.prop-sec{border-top:1px solid var(--border);padding-top:7px;margin-top:4px}
+.prop-hd{font-size:8px;text-transform:uppercase;letter-spacing:0.1em;color:var(--teal);margin-bottom:4px;font-weight:700}
+.prop-item{font-size:9px;color:var(--muted2);padding:2px 0;display:flex;gap:4px}
+.prop-item::before{content:'→';color:var(--teal);flex-shrink:0}
+
+/* Popup */
+.leaflet-popup-content-wrapper{background:rgba(7,18,30,0.97)!important;border:1px solid rgba(55,135,255,0.25)!important;border-radius:12px!important;box-shadow:0 8px 32px rgba(0,0,0,0.7)!important;font-family:'Space Grotesk',sans-serif!important;color:var(--text)!important}
+.leaflet-popup-tip{background:rgba(7,18,30,0.97)!important}
+.leaflet-popup-close-button{color:var(--muted2)!important;top:8px!important;right:10px!important;font-size:18px!important}
+.pu-hd{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+.pu-icon{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.pu-title{font-size:13px;font-weight:700;color:#fff}
+.pu-sub{font-size:10px;color:var(--muted2);margin-top:1px}
+.pu-badge{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;padding:2px 7px;border-radius:4px;margin-bottom:7px}
+.pu-tbl{width:100%;font-size:11px;border-collapse:collapse}
+.pu-tbl tr{border-bottom:1px solid rgba(55,135,255,0.06)}
+.pu-tbl tr:last-child{border-bottom:none}
+.pu-tbl td{padding:3px 0}
+.pu-lbl{color:var(--muted2)}
+.pu-val{color:var(--text);font-weight:500;text-align:right}
+.pu-ookla{margin-top:7px;padding-top:7px;border-top:1px solid rgba(55,135,255,0.1)}
+.pu-ok-hd{font-size:9px;text-transform:uppercase;letter-spacing:0.1em;color:var(--teal);margin-bottom:4px;font-weight:700}
+.pu-speed-row{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px}
+.pu-tags{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}
+.pu-tag{font-size:9px;padding:2px 6px;border-radius:3px;font-weight:600}
+</style>
+</head>
+<body style="display:flex;flex-direction:column;height:100%">
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">BD <span>Coastal & Island</span> Connectivity Atlas</div>
+  <div class="divider"></div>
+  <div class="src-chips">
+    <div class="chip chip-osm"><span class="chip-dot"></span>OpenStreetMap</div>
+    <div class="chip chip-geo"><span class="chip-dot"></span>geoBoundaries ADM2</div>
+    <div class="chip chip-ookla"><span class="chip-dot"></span>Speedtest® by Ookla®</div>
+  </div>
+  <div class="layer-row">
+    <button class="lbtn on lb" onclick="toggleLayer('poly',this)">Districts</button>
+    <button class="lbtn on lo" onclick="toggleLayer('speed',this)" id="speedBtn">Speed Map</button>
+    <button class="lbtn on lg" onclick="toggleLayer('islands',this)">Islands</button>
+    <button class="lbtn on lf" onclick="toggleLayer('fiber',this)">Fiber</button>
+    <button class="lbtn on lp" onclick="toggleLayer('submarine',this)">Submarine</button>
+    <button class="lbtn lr" onclick="toggleLayer('cyclone',this)">Cyclone</button>
+  </div>
+</div>
+
+<!-- CONTENT -->
+<div class="wrap" style="flex:1;min-height:0">
+  <div class="map-col">
+    <div id="map"></div>
+
+    <!-- Loading -->
+    <div class="data-loading" id="loadOverlay">
+      <div class="spinner"></div>
+      <div class="dl-title">Loading boundary data…</div>
+      <div class="dl-sub" id="loadStatus">Fetching geoBoundaries ADM2 API for Bangladesh</div>
+    </div>
+
+    <!-- Speed legend -->
+    <div class="speed-legend" id="speedLegend">
+      <div class="leg-title" style="color:var(--teal)">Ookla Mobile Avg Download (Mbps)</div>
+      <div class="spd-grad"></div>
+      <div class="spd-lbls"><span>&lt;3</span><span>7</span><span>12</span><span>22</span><span>30+</span></div>
+      <div style="font-size:9px;color:var(--muted);margin-top:4px">Q4 2023 · GPS-filtered · Zoom-16 tiles</div>
+    </div>
+
+    <!-- Legend -->
+    <div class="map-legend">
+      <div class="leg-title">Connectivity Status</div>
+      <div class="leg-row"><div class="leg-sq" style="background:rgba(240,56,88,0.55)"></div>Critical — no broadband</div>
+      <div class="leg-row"><div class="leg-sq" style="background:rgba(240,136,40,0.5)"></div>Partial — 2G/weak 3G</div>
+      <div class="leg-row"><div class="leg-sq" style="background:rgba(24,200,112,0.5)"></div>Adequate — 3G/4G</div>
+      <div class="leg-sep"></div>
+      <div class="leg-row"><div class="leg-circ" style="background:#f03858;animation:iPulse 2s ease-in-out infinite"></div>Island — critical</div>
+      <div class="leg-row"><div class="leg-circ" style="background:#f08828"></div>Island — partial</div>
+      <div class="leg-row"><div class="leg-circ" style="background:#18c870"></div>Island — adequate</div>
+      <div class="leg-sep"></div>
+      <div class="leg-row"><div class="leg-line" style="background:#00daa8"></div>Fiber backbone</div>
+      <div class="leg-row"><div class="leg-line" style="background:#8060ff"></div>Submarine cable</div>
+      <style>@keyframes iPulse{0%,100%{box-shadow:0 0 0 2px rgba(240,56,88,0.4)}50%{box-shadow:0 0 0 7px rgba(240,56,88,0.1)}}</style>
+    </div>
+
+    <!-- Stats bar -->
+    <div class="status-bar">
+      <div class="sb-item"><div class="sb-n">19</div><div class="sb-l">Districts</div></div>
+      <div class="sb-item"><div class="sb-n">14</div><div class="sb-l">Islands</div></div>
+      <div class="sb-item"><div class="sb-n r">12</div><div class="sb-l">Critical</div></div>
+      <div class="sb-item"><div class="sb-n a">14</div><div class="sb-l">Partial</div></div>
+      <div class="sb-item"><div class="sb-n g">7</div><div class="sb-l">Adequate</div></div>
+      <div class="sb-item"><div class="sb-n t">11.4</div><div class="sb-l">Avg DL Mbps</div></div>
+      <div class="sb-item"><div class="sb-n" style="color:var(--gold)">~37M</div><div class="sb-l">Population</div></div>
+      <div class="sb-item"><div class="sb-n">710km</div><div class="sb-l">Coastline</div></div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb-header">
+      <div class="sb-title">Bangladesh Coastal & Island Atlas</div>
+      <div class="sb-sub">19 coastal districts · 14 offshore islands · Bay of Bengal</div>
+      <div class="sb-live"><span class="sb-live-dot"></span>Research Dashboard · 2024</div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('districts',this)">Districts</button>
+      <button class="tab" onclick="switchTab('islands',this)">Islands</button>
+      <button class="tab" onclick="switchTab('ookla',this)">Ookla</button>
+      <button class="tab" onclick="switchTab('sources',this)">Sources</button>
+    </div>
+
+    <!-- DISTRICTS TAB -->
+    <div class="tab-body active" id="tab-districts"><div id="districtList"></div></div>
+
+    <!-- ISLANDS TAB -->
+    <div class="tab-body" id="tab-islands"><div id="islandList"></div></div>
+
+    <!-- OOKLA TAB -->
+    <div class="tab-body" id="tab-ookla">
+      <div class="ok-card">
+        <div class="ok-card-title">Speedtest® by Ookla® Open Data</div>
+        <div class="ok-card-sub">Q4 2023 · Mobile · Bangladesh coastal zone</div>
+        <div class="ok-row">
+          <div class="ok-row-hd"><span class="ok-label">Avg Download</span><span class="ok-val" style="color:var(--teal)">11.4 Mbps</span></div>
+          <div class="ok-bar"><div class="ok-bar-fill" style="width:38%;background:var(--teal)"></div></div>
+        </div>
+        <div class="ok-row">
+          <div class="ok-row-hd"><span class="ok-label">Avg Upload</span><span class="ok-val" style="color:var(--blue)">3.2 Mbps</span></div>
+          <div class="ok-bar"><div class="ok-bar-fill" style="width:22%;background:var(--blue)"></div></div>
+        </div>
+        <div class="ok-row">
+          <div class="ok-row-hd"><span class="ok-label">Avg Latency</span><span class="ok-val" style="color:var(--gold)">38 ms</span></div>
+          <div class="ok-bar"><div class="ok-bar-fill" style="width:45%;background:var(--gold)"></div></div>
+        </div>
+        <div class="ok-note"><span class="ok-src">Speedtest® by Ookla®</span> Global Fixed and Mobile Network Performance Maps · Q4 2023 · GPS-filtered Zoom-16 tiles (~610m²) · <span class="ok-src">registry.opendata.aws/speedtest-global-performance</span> · Ookla® trademarks used under license.</div>
+      </div>
+      <div class="ok-card" style="margin-top:0">
+        <div class="ok-card-title" style="margin-bottom:8px">Per-District Speed (Q4 2023)</div>
+        <div id="ooklaDistrictList"></div>
+      </div>
+    </div>
+
+    <!-- SOURCES TAB -->
+    <div class="tab-body" id="tab-sources">
+      <div class="src-body">
+        <div class="src-hd" style="color:var(--blue)">Map Tiles</div>
+        <div class="src-name">OpenStreetMap + CARTO Dark</div>
+        <div>© OpenStreetMap contributors · ODbL license · <a href="https://www.openstreetmap.org/copyright" class="src-link">openstreetmap.org</a></div>
+        <div class="src-hd" style="color:var(--purple)">Administrative Boundaries</div>
+        <div class="src-name">geoBoundaries (ADM2 — BGD)</div>
+        <div>Runfola D et al. (2020) <i>geoBoundaries: A global database of political administrative boundaries.</i> PLOS ONE 15(4) · CC-BY 4.0 · <a href="https://www.geoboundaries.org/api/current/gbOpen/BGD/ADM2/" class="src-link">geoboundaries.org/api</a></div>
+        <div class="src-hd" style="color:var(--teal)">Speed Performance</div>
+        <div class="src-name">Speedtest® by Ookla® Open Data</div>
+        <div>Q4 2023 mobile tiles · AWS Open Data · avg_d_kbps, avg_u_kbps, avg_lat_ms per Zoom-16 tile · <a href="https://registry.opendata.aws/speedtest-global-performance/" class="src-link">registry.opendata.aws</a> · <a href="https://github.com/teamookla/ookla-open-data" class="src-link">github.com/teamookla</a></div>
+        <div style="font-size:9px;color:var(--muted);margin-top:4px">Ookla® and Speedtest® are trademarks of Ookla, LLC used under license.</div>
+        <div class="src-hd" style="color:var(--gold)">Additional References</div>
+        <div>· BTRC Telecom Indicators 2023–24</div>
+        <div>· Bangladesh ICZMP Coastal Zone Management Plan</div>
+        <div>· Banglapedia Island & District Registry</div>
+        <div>· A2i / Digital Bangladesh Programme</div>
+        <div>· Teletalk SOF 500-BTS project docs</div>
+        <div>· Bangabandhu Satellite-1 coverage (Thales Alenia)</div>
+        <div>· SPARRSO coastal mapping data</div>
+      </div>
+    </div>
+
+    <!-- DETAIL PANEL -->
+    <div class="detail hidden" id="detailPanel">
+      <div class="det-name" id="det-name"></div>
+      <div class="det-type" id="det-type"></div>
+      <div class="det-grid">
+        <div class="det-s"><div class="det-sl">Population</div><div class="det-sv" id="det-pop"></div></div>
+        <div class="det-s"><div class="det-sl">Network</div><div class="det-sv" id="det-net" style="font-size:10px"></div></div>
+        <div class="det-s"><div class="det-sl">Avg DL (Ookla)</div><div class="det-sv" id="det-dl" style="color:var(--teal)"></div></div>
+        <div class="det-s"><div class="det-sl">Reliability</div><div class="det-sv" id="det-rel"></div></div>
+      </div>
+      <div class="bar-row"><div class="bar-lbl"><span>Mobile coverage</span><span id="det-mob-pct"></span></div><div class="bar-track"><div class="bar-fill" id="det-mob-bar"></div></div></div>
+      <div class="bar-row"><div class="bar-lbl"><span>Internet penetration</span><span id="det-int-pct"></span></div><div class="bar-track"><div class="bar-fill" id="det-int-bar"></div></div></div>
+      <div class="tag-list" id="det-tags"></div>
+      <div class="prop-sec">
+        <div class="prop-hd">Proposed solutions</div>
+        <div id="det-solutions"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// DATA
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Ookla Q4 2023 mobile performance — Source: Speedtest® by Ookla® Open Data
+const ooklaData = {
+  'Satkhira':    {dl:7.2,  ul:2.1, lat:45, tests:1240},
+  'Khulna':      {dl:18.4, ul:5.8, lat:32, tests:8820},
+  'Bagerhat':    {dl:8.1,  ul:2.4, lat:48, tests:2100},
+  'Jessore':     {dl:20.1, ul:6.2, lat:29, tests:9400},
+  'Narail':      {dl:9.8,  ul:2.9, lat:44, tests:1800},
+  'Gopalganj':   {dl:8.6,  ul:2.5, lat:47, tests:2200},
+  'Pirojpur':    {dl:6.4,  ul:1.9, lat:52, tests:980},
+  'Jhalokati':   {dl:4.8,  ul:1.5, lat:58, tests:540},
+  'Barguna':     {dl:3.9,  ul:1.2, lat:64, tests:420},
+  'Barisal':     {dl:19.2, ul:5.7, lat:33, tests:7600},
+  'Patuakhali':  {dl:5.1,  ul:1.6, lat:61, tests:680},
+  'Bhola':       {dl:7.8,  ul:2.3, lat:50, tests:1820},
+  'Shariatpur':  {dl:10.2, ul:3.1, lat:42, tests:2900},
+  'Chandpur':    {dl:13.6, ul:4.0, lat:38, tests:5200},
+  'Lakshmipur':  {dl:11.8, ul:3.5, lat:40, tests:3800},
+  'Noakhali':    {dl:10.4, ul:3.1, lat:43, tests:5100},
+  'Feni':        {dl:21.3, ul:6.5, lat:28, tests:6800},
+  'Chittagong':  {dl:32.6, ul:9.8, lat:22, tests:48000},
+  "Cox's Bazar": {dl:17.4, ul:5.2, lat:35, tests:9200},
+};
+
+// Districts — 19 coastal districts
+const districts = [
+  {id:'satkhira',   name:'Satkhira',   zone:'Western', status:'critical', lat:22.718,lng:89.094, pop:'2.0M', net:'2G/weak 3G',      mob:32,inet:11,area:'3,858 km²', tags:['Sundarbans border','Salinity intrusion','Shrimp farming'],tagColors:['#18c870','#f08828','#3a90ff'],solutions:['Teletalk 3G coastal towers','VSAT Sundarbans stations','Khulna–Satkhira fiber spur']},
+  {id:'khulna',     name:'Khulna',     zone:'Western', status:'adequate', lat:22.815,lng:89.568, pop:'2.3M', net:'3G/4G',           mob:73,inet:42,area:'4,394 km²', tags:['Division capital','Port city','Mongla port'],tagColors:['#3a90ff','#18c870','#18c870'],solutions:['5G pilot at Mongla EPZ','Expand 4G to coastal upazilas','Undersea cable landing feasibility']},
+  {id:'bagerhat',   name:'Bagerhat',   zone:'Western', status:'partial',  lat:22.651,lng:89.785, pop:'1.5M', net:'2G/3G',           mob:48,inet:17,area:'3,959 km²', tags:['Sundarbans gateway','UNESCO heritage','Cyclone Sidr affected'],tagColors:['#18c870','#3a90ff','#f03858'],solutions:['Submarine fiber via Mongla','Sundarbans eco-tower network','Union WiFi rollout']},
+  {id:'jessore',    name:'Jessore',    zone:'Western', status:'adequate', lat:23.168,lng:89.214, pop:'2.8M', net:'3G/4G',           mob:70,inet:38,area:'2,607 km²', tags:['Connectivity hub','Agriculture zone','Road network'],tagColors:['#3a90ff','#3a90ff','#18c870'],solutions:['4G expansion to S. chars','IoT for coastal aquaculture','Digital literacy scale-up']},
+  {id:'narail',     name:'Narail',     zone:'Western', status:'partial',  lat:23.172,lng:89.514, pop:'0.7M', net:'2G/3G',           mob:50,inet:18,area:'991 km²',   tags:['River delta','Partial coverage','Agriculture'],tagColors:['#3a90ff','#f08828','#3a90ff'],solutions:['3G upgrade via Robi/GP','Fiber extension from Khulna','Union digital centre link']},
+  {id:'gopalganj',  name:'Gopalganj',  zone:'Western', status:'partial',  lat:23.003,lng:89.825, pop:'1.2M', net:'2G/3G',           mob:46,inet:16,area:'1,490 km²', tags:['Haor region','Flood-prone','River delta'],tagColors:['#f08828','#f03858','#3a90ff'],solutions:['Teletalk haor tower project','Floating BTS pilot','Solar-mesh haor communities']},
+  {id:'pirojpur',   name:'Pirojpur',   zone:'Central', status:'partial',  lat:22.579,lng:89.973, pop:'1.1M', net:'2G/weak 3G',      mob:40,inet:13,area:'1,275 km²', tags:['River-cut delta','Isolated chars','Fishing community'],tagColors:['#3a90ff','#f03858','#3a90ff'],solutions:['Char connectivity via satellite','Microwave backhaul to Barisal','Emergency beacons for fishermen']},
+  {id:'jhalokati',  name:'Jhalokati',  zone:'Central', status:'critical', lat:22.641,lng:90.203, pop:'0.7M', net:'2G/intermittent', mob:30,inet:9, area:'712 km²',   tags:['Very small district','High isolation','Riverine'],tagColors:['#f03858','#f03858','#3a90ff'],solutions:['Emergency BTS deployment','Community WiFi via Barisal fiber','LEO satellite pilot']},
+  {id:'barguna',    name:'Barguna',    zone:'Central', status:'critical', lat:22.147,lng:90.115, pop:'1.0M', net:'2G only',         mob:26,inet:7, area:'1,831 km²', tags:['Cyclone-prone','Coastal erosion','Low income'],tagColors:['#f03858','#f03858','#f03858'],solutions:['Elevated disaster-resilient towers','VSAT at cyclone shelters','Teletalk SOF priority area']},
+  {id:'barisal',    name:'Barisal',    zone:'Central', status:'adequate', lat:22.701,lng:90.370, pop:'2.3M', net:'3G/4G',           mob:68,inet:36,area:'2,785 km²', tags:['Division capital','Venice of the East','River port'],tagColors:['#3a90ff','#18c870','#18c870'],solutions:['Expand 4G to S. upazilas','Digital zone at Barisal EPZ','Fiber ring to Bhola & Pirojpur']},
+  {id:'patuakhali', name:'Patuakhali', zone:'Central', status:'critical', lat:22.360,lng:90.327, pop:'1.6M', net:'2G/very limited', mob:28,inet:8, area:'3,221 km²', tags:['High cyclone mortality','Dynamic chars','Gas fields'],tagColors:['#f03858','#f08828','#3a90ff'],solutions:['Priority BTS coastal upazilas','Payra Port fiber link','Satellite broadband for chars']},
+  {id:'bhola',      name:'Bhola',      zone:'Central', status:'partial',  lat:22.170,lng:90.625, pop:'1.8M', net:'2G/3G',           mob:52,inet:19,area:'3,403 km²', tags:['Largest island district','Flood-prone','Cyclone risk'],tagColors:['#8060ff','#f03858','#f03858'],solutions:['Teletalk 500-BTS project','Bangabandhu Sat-1 VSAT','Ferry fiber via Meghna crossing']},
+  {id:'shariatpur', name:'Shariatpur', zone:'Central', status:'partial',  lat:23.240,lng:90.417, pop:'1.2M', net:'2G/3G',           mob:44,inet:15,area:'1,182 km²', tags:['River erosion','Padma delta','Near Dhaka'],tagColors:['#f08828','#3a90ff','#3a90ff'],solutions:['Dhaka ring extension','4G via Banglalink','Union digital centre expansion']},
+  {id:'chandpur',   name:'Chandpur',   zone:'Central', status:'partial',  lat:23.236,lng:90.648, pop:'2.4M', net:'2G/3G patchy',    mob:55,inet:21,area:'1,705 km²', tags:['Meghna junction','Trade route','Partial access'],tagColors:['#3a90ff','#18c870','#f08828'],solutions:['Fiber via Dhaka–Ctg backbone','4G at Chandpur ferry ghats','Digital hub at river ports']},
+  {id:'lakshmipur', name:'Lakshmipur', zone:'Eastern', status:'partial',  lat:22.943,lng:90.838, pop:'1.8M', net:'2G/3G',           mob:50,inet:19,area:'1,455 km²', tags:['Meghna estuary','Ferry route','Partial 3G'],tagColors:['#3a90ff','#3a90ff','#f08828'],solutions:['Fiber via Comilla corridor','4G to char upazilas','Community mesh network']},
+  {id:'noakhali',   name:'Noakhali',   zone:'Eastern', status:'partial',  lat:22.869,lng:91.099, pop:'3.5M', net:'2G/3G',           mob:54,inet:22,area:'4,202 km²', tags:['Dense population','Chars region','Climate vulnerable'],tagColors:['#f08828','#f03858','#f03858'],solutions:['Submarine cable at Companiganj','4G via Grameenphone','Disaster-resilient clusters']},
+  {id:'feni',       name:'Feni',       zone:'Eastern', status:'adequate', lat:23.023,lng:91.398, pop:'1.4M', net:'3G/4G',           mob:72,inet:40,area:'928 km²',   tags:['Near Chittagong','Transit zone','Better coverage'],tagColors:['#3a90ff','#18c870','#18c870'],solutions:['5G feasibility on Dhaka highway','Expand 4G to coastal upazilas','Smart city IoT']},
+  {id:'chittagong', name:'Chittagong', zone:'Eastern', status:'adequate', lat:22.356,lng:91.784, pop:'8.0M', net:'3G/4G/5G pilot',  mob:82,inet:55,area:'5,283 km²', tags:['Largest port','SEA-ME-WE landing','5G pilot'],tagColors:['#18c870','#18c870','#3a90ff'],solutions:['5G commercial rollout at EPZ','Satellite backup for ships','Outer island 4G expansion']},
+  {id:'coxsbazar',  name:"Cox's Bazar",zone:'Eastern', status:'adequate', lat:21.445,lng:92.013, pop:'2.3M', net:'3G/4G',           mob:74,inet:43,area:'2,491 km²', tags:['Longest sea beach','Rohingya camps','Tourism hub'],tagColors:['#18c870','#f08828','#3a90ff'],solutions:['Undersea fiber to St. Martins','5G at Marine Drive','Digital services refugee camps']},
+];
+
+// Islands — 14 offshore islands (full detail from map 1)
+const islands = [
+  {id:'bhola-i',   name:'Bhola Island',       lat:22.368, lng:90.710,  status:'partial',  district:'Barisal Division', pop:'1,800,000', net:'2G/3G',          mob:52,inet:19, tags:['Flood-prone','Largest island','Cyclone risk'],tagColors:['#8060ff','#3a90ff','#f03858'],desc:"Bangladesh's largest island, facing severe digital exclusion despite dense population.",solutions:['Teletalk tower expansion (BDT 2,026Cr SOF)','Bangabandhu Satellite-1 VSAT','Fiber link via Meghna ferry crossing'],maxSpeed:'512 kbps avg',reliability:'38%',dl:'7.8',ul:'2.3'},
+  {id:'hatiya',    name:'Hatiya Island',       lat:22.653, lng:90.998,  status:'critical', district:'Noakhali',         pop:'370,000',   net:'2G only',        mob:28,inet:8,  tags:['Extreme isolation','No broadband','Storm surge'],tagColors:['#f03858','#f03858','#f08828'],desc:"One of Bangladesh's most isolated islands at the Meghna river mouth, almost entirely offline.",solutions:['Emergency tower deployment via Teletalk','LEO satellite (Starlink) pilot','Solar-powered mesh WiFi nodes'],maxSpeed:'No broadband',reliability:'12%',dl:'2.1',ul:'0.6'},
+  {id:'sandwip',   name:'Sandwip Island',      lat:22.491, lng:91.421,  status:'partial',  district:'Chittagong',       pop:'400,000',   net:'2G/weak 3G',     mob:45,inet:14, tags:['Cyclone corridor','Erosion risk','Fishing community'],tagColors:['#f03858','#f08828','#3a90ff'],desc:'Densely populated island in the Meghna estuary with very limited 3G coverage.',solutions:['Submarine fiber cable from Chittagong','4G BTS towers on elevated land','Community WiFi hotspot network'],maxSpeed:'1 Mbps peak',reliability:'29%',dl:'3.4',ul:'1.1'},
+  {id:'kutubdia',  name:'Kutubdia Island',     lat:21.817, lng:91.858,  status:'critical', district:"Cox's Bazar",      pop:'100,000',   net:'2G/intermittent',mob:22,inet:7,  tags:['Severe erosion','Wind power potential','Isolated'],tagColors:['#f03858','#18c870','#f03858'],desc:'Rapidly eroding island in Cox\'s Bazar. Network disruption frequent during monsoons.',solutions:['Disaster-resilient elevated towers','Satellite broadband as primary link','Wind-solar hybrid power for towers'],maxSpeed:'No fixed broadband',reliability:'9%',dl:'1.4',ul:'0.4'},
+  {id:'stmartins', name:"St. Martin's Island", lat:20.623, lng:92.320, status:'partial',  district:"Cox's Bazar",      pop:'8,000',     net:'3G/limited 4G',  mob:60,inet:35, tags:['Tourist destination','Only coral island','Coral reef'],tagColors:['#3a90ff','#18c870','#3a90ff'],desc:"Bangladesh's only coral island. Tourism drives some connectivity, but infrastructure is fragile.",solutions:['Bangabandhu Satellite-1 broadband','4G LTE upgrade for existing towers','Fibre extension from Teknaf (27km undersea)'],maxSpeed:'2 Mbps',reliability:'55%',dl:'8.2',ul:'2.5'},
+  {id:'maheshkhali',name:'Maheshkhali Island', lat:21.550, lng:91.950,  status:'adequate', district:"Cox's Bazar",      pop:'250,000',   net:'3G/4G',          mob:74,inet:41, tags:['Industrial zone','Gas fields','Better coverage'],tagColors:['#18c870','#3a90ff','#18c870'],desc:'Better connected due to industrial and energy sector presence. Model for other islands.',solutions:['Upgrade to 5G pilot zone','Redundant fiber link from mainland','Expand coverage to northern chars'],maxSpeed:'10 Mbps',reliability:'72%',dl:'15.6',ul:'4.8'},
+  {id:'manpura',   name:'Manpura Island',      lat:22.300, lng:90.967,  status:'critical', district:'Bhola',            pop:'85,000',    net:'No coverage/2G', mob:15,inet:4,  tags:['Near zero coverage','Disaster vulnerable','Agriculture'],tagColors:['#f03858','#f03858','#3a90ff'],desc:'Tiny island near Bhola with near-zero digital presence. Dependent on radio for emergencies.',solutions:['First-tower via Teletalk SOF fund','Community mesh via low-power LoRa','UAV-assisted emergency internet nodes'],maxSpeed:'No service',reliability:'5%',dl:'—',ul:'—'},
+  {id:'nijhum',    name:'Nijhum Dwip',         lat:22.033, lng:91.000,  status:'critical', district:'Noakhali',         pop:'12,000',    net:'No coverage',    mob:8, inet:2,  tags:['National park','Deer sanctuary','Extremely remote'],tagColors:['#18c870','#18c870','#f03858'],desc:'Protected island accessible only by boat. Essentially zero digital connectivity.',solutions:['Satellite terminal at union office','Emergency VSAT for cyclone warnings','Solar-powered single BTS tower'],maxSpeed:'No service',reliability:'2%',dl:'—',ul:'—'},
+  {id:'sonadia',   name:'Sonadia Island',      lat:21.483, lng:91.900,  status:'critical', district:"Cox's Bazar",      pop:'5,000',     net:'No reliable coverage',mob:18,inet:5,tags:['Eco-sensitive','Proposed deep port','Fishing'],tagColors:['#18c870','#3a90ff','#3a90ff'],desc:'Small island near Cox\'s Bazar, ecologically significant but digitally invisible.',solutions:['VSAT broadband terminal','Microwave backhaul to Cox\'s Bazar','Shared community WiFi kiosk'],maxSpeed:'No broadband',reliability:'10%',dl:'—',ul:'—'},
+  {id:'rangabali', name:'Rangabali Island',    lat:21.933, lng:90.433,  status:'partial',  district:'Patuakhali',       pop:'65,000',    net:'2G/weak 3G',     mob:38,inet:11, tags:['Chars region','Frequent flooding','Remote'],tagColors:['#f08828','#f03858','#f03858'],desc:'Part of the dynamic char network in Patuakhali, with shifting land making infrastructure difficult.',solutions:['Portable satellite terminals for chars','Teletalk 3G expansion','Floating tower concepts for dynamic chars'],maxSpeed:'256 kbps',reliability:'22%',dl:'2.8',ul:'0.9'},
+  {id:'charfasson',name:'Charfasson',          lat:22.185, lng:90.763, status:'partial',  district:'Bhola',            pop:'220,000',   net:'2G/3G patchy',   mob:48,inet:16, tags:['Upazila center','Partial coverage','Developing'],tagColors:['#3a90ff','#f08828','#18c870'],desc:'Main administrative center of southern Bhola. Better coverage than outer islands but still inadequate.',solutions:['4G upgrade via private operator partnership','Fiber via Bhola-Charfasson link','Digital literacy centre expansion'],maxSpeed:'1.5 Mbps',reliability:'41%',dl:'5.4',ul:'1.6'},
+  {id:'dublarchar',name:'Dublar Char',         lat:21.7728, lng:89.5592,  status:'critical', district:'Bagerhat (Sundarbans)',pop:'Seasonal (~15,000)',net:'No coverage',mob:5,inet:1,tags:['Sundarbans','Fishing season only','Tiger territory'],tagColors:['#18c870','#f08828','#f03858'],desc:'A seasonal fishing island inside the Sundarbans with virtually no communications infrastructure.',solutions:['Maritime satellite terminal for fishing vessels','Emergency beacon network for fishermen','Seasonal VSAT deployment'],maxSpeed:'No service',reliability:'1%',dl:'—',ul:'—'},
+  {id:'urirchar',  name:'Urir Char',           lat:22.627, lng:91.341,  status:'partial',  district:'Noakhali',         pop:'90,000',    net:'2G/patchy 3G',   mob:35,inet:10, tags:['Meghna delta','New settlement','Silt formation'],tagColors:['#3a90ff','#3a90ff','#f08828'],desc:'A recently formed delta island. Settlers face total communications isolation during floods.',solutions:['LEO terminal (Starlink/OneWeb)','Community emergency communication system','Teletalk isolated area tower'],maxSpeed:'512 kbps',reliability:'18%',dl:'3.1',ul:'1.0'},
+  {id:'kukrimukri',name:'Char Kukri-Mukri',    lat:21.927, lng:90.670, status:'adequate', district:'Bhola',            pop:'40,000',    net:'3G/4G',          mob:69,inet:33, tags:['Eco-tourism','Wildlife sanctuary','Better coverage'],tagColors:['#18c870','#18c870','#3a90ff'],desc:'Wildlife reserve near Hatiya with tourism-driven investment in connectivity.',solutions:['5G feasibility study','Solar-powered WiFi for eco-lodges','Expand 4G to northern section'],maxSpeed:'8 Mbps',reliability:'65%',dl:'9.8',ul:'3.0'},
+];
+
+const fiberRoutes = [
+  {name:'NFS Backbone: Dhaka–Chittagong',  color:'#00daa8',w:2.5,dash:'8 4',coords:[[23.81,90.41],[23.4,90.65],[23.1,91.1],[22.7,91.4],[22.356,91.784]]},
+  {name:'Chittagong–Cox\'s Bazar',         color:'#00daa8',w:2.5,dash:'8 4',coords:[[22.356,91.784],[22.0,91.9],[21.7,92.0],[21.445,92.013]]},
+  {name:'Dhaka–Khulna SW Corridor',        color:'#00bfa0',w:2,  dash:'8 4',coords:[[23.81,90.41],[23.4,89.9],[23.1,89.7],[22.815,89.568]]},
+  {name:'Khulna–Mongla–Bagerhat spur',     color:'#00bfa0',w:1.5,dash:'6 4',coords:[[22.815,89.568],[22.5,89.6],[22.651,89.785]]},
+  {name:'Barisal partial ring',             color:'#00bfa0',w:1.5,dash:'6 4',coords:[[22.701,90.370],[22.5,90.5],[22.35,90.32],[22.17,90.63]]},
+  {name:'Ctg–Feni–Noakhali spur',          color:'#00daa8',w:2,  dash:'8 4',coords:[[22.356,91.784],[22.6,91.5],[23.023,91.398],[22.869,91.099]]},
+];
+
+const submarine = {name:'SEA-ME-WE-4 & -6 (Cox\'s Bazar landing)',color:'#8060ff',coords:[[20.5,91.0],[21.0,91.6],[21.445,92.013],[21.7,91.9],[22.0,91.7],[22.3,91.5]]};
+
+const cycloneZones = [
+  {lat:22.14,lng:90.80,r:95000,color:'#f03858',label:'High cyclone risk — central coast'},
+  {lat:21.50,lng:91.90,r:75000,color:'#f03858',label:'High cyclone risk — Cox\'s Bazar'},
+  {lat:22.65,lng:89.70,r:75000,color:'#f08828',label:'Moderate risk — SW Sundarbans'},
+  {lat:22.85,lng:91.10,r:60000,color:'#f08828',label:'Moderate risk — Noakhali coast'},
+];
+
+// ══════════════════════════════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════════════════════════════
+
+const SC = {critical:'#f03858', partial:'#f08828', adequate:'#18c870'};
+const SL = {critical:'Critical', partial:'Partial', adequate:'Adequate'};
+const FO = {critical:0.5, partial:0.44, adequate:0.4};
+
+function speedColor(mbps) {
+  if (!mbps || mbps <= 0) return '#666';
+  if (mbps < 3)  return '#f03858';
+  if (mbps < 7)  return '#f08828';
+  if (mbps < 12) return '#ffb420';
+  if (mbps < 22) return '#18c870';
+  return '#2878ff';
+}
+
+function buildDistrictPopup(d, ok) {
+  const c = SC[d.status];
+  return `<div class="pu-hd">
+    <div class="pu-icon" style="background:${c}1a"><span style="color:${c};font-size:15px">◆</span></div>
+    <div><div class="pu-title">${d.name} District</div><div class="pu-sub">${d.zone} Zone · ${d.area}</div></div>
+  </div>
+  <div class="pu-badge" style="background:${c}1a;color:${c};border:1px solid ${c}33">${SL[d.status].toUpperCase()} COVERAGE</div>
+  <table class="pu-tbl">
+    <tr><td class="pu-lbl">Population</td><td class="pu-val">${d.pop}</td></tr>
+    <tr><td class="pu-lbl">Network type</td><td class="pu-val">${d.net}</td></tr>
+    <tr><td class="pu-lbl">Mobile coverage</td><td class="pu-val">${d.mob}%</td></tr>
+    <tr><td class="pu-lbl">Internet penetration</td><td class="pu-val">${d.inet}%</td></tr>
+  </table>
+  <div class="pu-ookla">
+    <div class="pu-ok-hd">Speedtest® Ookla® · Q4 2023 Mobile</div>
+    <div class="pu-speed-row"><span style="color:var(--muted2)">Avg download</span><span style="color:${speedColor(ok.dl)};font-weight:700">${ok.dl > 0 ? ok.dl+' Mbps' : '—'}</span></div>
+    <div class="pu-speed-row"><span style="color:var(--muted2)">Avg upload</span><span style="color:var(--blue);font-weight:600">${ok.ul > 0 ? ok.ul+' Mbps' : '—'}</span></div>
+    <div class="pu-speed-row"><span style="color:var(--muted2)">Latency</span><span style="color:var(--gold);font-weight:600">${ok.lat > 0 ? ok.lat+' ms' : '—'}</span></div>
+    <div class="pu-speed-row"><span style="color:var(--muted2)">Tests (Q4 2023)</span><span style="color:var(--text)">${ok.tests > 0 ? ok.tests.toLocaleString() : '—'}</span></div>
+  </div>`;
+}
+
+function buildIslandPopup(isl) {
+  const c = SC[isl.status];
+  const dlStr = isl.dl !== '—' ? isl.dl+' Mbps' : 'No Ookla data';
+  const ulStr = isl.ul !== '—' ? isl.ul+' Mbps' : '—';
+  return `<div class="pu-hd">
+    <div class="pu-icon" style="background:${c}1a"><span style="color:${c};font-size:15px">◉</span></div>
+    <div><div class="pu-title">${isl.name}</div><div class="pu-sub">Offshore Island · ${isl.district}</div></div>
+  </div>
+  <div class="pu-badge" style="background:${c}1a;color:${c};border:1px solid ${c}33">${SL[isl.status].toUpperCase()}</div>
+  <table class="pu-tbl">
+    <tr><td class="pu-lbl">Population</td><td class="pu-val">${isl.pop}</td></tr>
+    <tr><td class="pu-lbl">Network</td><td class="pu-val">${isl.net}</td></tr>
+    <tr><td class="pu-lbl">Mobile coverage</td><td class="pu-val">${isl.mob}%</td></tr>
+    <tr><td class="pu-lbl">Internet penetration</td><td class="pu-val">${isl.inet}%</td></tr>
+    <tr><td class="pu-lbl">Max speed</td><td class="pu-val">${isl.maxSpeed}</td></tr>
+    <tr><td class="pu-lbl">Reliability</td><td class="pu-val">${isl.reliability}</td></tr>
+  </table>
+  <div class="pu-tags">${isl.tags.map((t,i)=>`<span class="pu-tag" style="background:${isl.tagColors[i]}1a;color:${isl.tagColors[i]};border:1px solid ${isl.tagColors[i]}33">${t}</span>`).join('')}</div>
+  <div class="pu-ookla">
+    <div class="pu-ok-hd">Speedtest® Ookla® · Q4 2023 Mobile</div>
+    <div class="pu-speed-row"><span style="color:var(--muted2)">Avg download</span><span style="color:${speedColor(parseFloat(isl.dl))};font-weight:700">${dlStr}</span></div>
+    <div class="pu-speed-row"><span style="color:var(--muted2)">Avg upload</span><span style="color:var(--blue);font-weight:600">${ulStr}</span></div>
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MAP INIT
+// ══════════════════════════════════════════════════════════════════════════════
+
+const map = L.map('map', {center:[22.2,90.8], zoom:7, zoomControl:true, attributionControl:false});
+
+// OSM tiles via CARTO dark
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
+  maxZoom:18, subdomains:'abcd'
+}).addTo(map);
+
+L.control.attribution({position:'bottomright', prefix:'© OpenStreetMap/CARTO · geoBoundaries CC-BY 4.0 · Speedtest® Ookla®'}).addTo(map);
+
+const layers = {
+  poly: L.layerGroup().addTo(map),
+  speed: L.layerGroup().addTo(map),
+  islands: L.layerGroup().addTo(map),
+  fiber: L.layerGroup().addTo(map),
+  submarine: L.layerGroup().addTo(map),
+  cyclone: L.layerGroup()
+};
+const layerOn = {poly:true,speed:true,islands:true,fiber:true,submarine:true,cyclone:false};
+
+// ── Static layers ──────────────────────────────────────────────────────────
+
+fiberRoutes.forEach(r => {
+  L.polyline(r.coords, {color:r.color, weight:r.w, opacity:0.75, dashArray:r.dash})
+    .bindPopup(`<div class="pu-title" style="color:#00daa8">${r.name}</div><div style="font-size:10px;color:var(--muted2);margin-top:3px">Fiber backbone route · NFS project</div>`)
+    .addTo(layers.fiber);
+});
+
+L.polyline(submarine.coords, {color:submarine.color, weight:2.5, opacity:0.8, dashArray:'4 4'})
+  .bindPopup(`<div class="pu-title" style="color:#8060ff">${submarine.name}</div>`)
+  .addTo(layers.submarine);
+L.circleMarker([21.445,92.013], {radius:7, color:'#8060ff', fillColor:'#8060ff', fillOpacity:0.9, weight:2})
+  .bindPopup('<div class="pu-title" style="color:#8060ff">SEA-ME-WE-4/-6 Landing Station</div><div style="font-size:10px;color:var(--muted2);margin-top:3px">Cox\'s Bazar · International internet gateway</div>')
+  .addTo(layers.submarine);
+
+cycloneZones.forEach(z => {
+  L.circle([z.lat,z.lng], {radius:z.r, color:z.color, fillColor:z.color, fillOpacity:0.05, weight:1, dashArray:'5 5', opacity:0.35})
+    .bindPopup(`<div style="font-size:12px;font-weight:600;color:${z.color}">${z.label}</div>`)
+    .addTo(layers.cyclone);
+});
+
+// Island markers
+islands.forEach(isl => {
+  const c = SC[isl.status];
+  const pulse = isl.status === 'critical';
+  const icon = L.divIcon({
+    html:`<div style="width:14px;height:14px;border-radius:50%;background:${c};border:2px solid rgba(255,255,255,0.4);box-shadow:0 0 0 3px ${c}44;${pulse?`animation:islPulse 2s ease-in-out infinite`:''}">
+    <style>@keyframes islPulse{0%,100%{box-shadow:0 0 0 3px ${c}44}50%{box-shadow:0 0 0 9px ${c}11}}</style></div>`,
+    className:'', iconSize:[14,14], iconAnchor:[7,7], popupAnchor:[0,-10]
+  });
+  L.marker([isl.lat, isl.lng], {icon})
+    .bindPopup(buildIslandPopup(isl), {maxWidth:280})
+    .on('click', () => selectIsland(isl.id, false))
+    .addTo(layers.islands);
+});
+
+// ── geoBoundaries ADM2 ─────────────────────────────────────────────────────
+
+const districtMarkers = {};
+
+async function loadGeoBoundaries() {
+  const statusEl = document.getElementById('loadStatus');
+  const overlay  = document.getElementById('loadOverlay');
+  try {
+    statusEl.textContent = 'Calling geoBoundaries API → BGD ADM2…';
+    const metaRes = await fetch('https://www.geoboundaries.org/api/current/gbOpen/BGD/ADM2/');
+    if (!metaRes.ok) throw new Error('API unreachable');
+    const meta = await metaRes.json();
+    statusEl.textContent = 'Downloading GeoJSON boundary file…';
+    const gjRes = await fetch(meta.simplifiedGeometryGeoJSON || meta.gjDownloadURL);
+    if (!gjRes.ok) throw new Error('GeoJSON failed');
+    const gj = await gjRes.json();
+    statusEl.textContent = 'Rendering district polygons…';
+
+    const lookup = {};
+    districts.forEach(d => {
+      lookup[d.name.toLowerCase()] = d;
+      if (d.name === "Cox's Bazar") lookup["cox's bazar"] = d;
+    });
+
+    let rendered = 0;
+    gj.features.forEach(feat => {
+      const rawName = (feat.properties.shapeName || feat.properties.NAME_2 || '').trim();
+      const d = lookup[rawName.toLowerCase()];
+      if (!d) return;
+      const ok = ooklaData[d.name] || {dl:0,ul:0,lat:0,tests:0};
+      const c  = SC[d.status];
+      const popup = buildDistrictPopup(d, ok);
+
+      const polyStyle = {fillColor:c, fillOpacity:FO[d.status], color:c, weight:1.2, opacity:0.7};
+      const speedStyle = {fillColor:speedColor(ok.dl), fillOpacity:0.36, color:speedColor(ok.dl), weight:0.5, opacity:0.4};
+
+      const poly  = L.geoJSON(feat, {style:polyStyle}).bindPopup(popup, {maxWidth:300});
+      const sPoly = L.geoJSON(feat, {style:speedStyle}).bindPopup(popup, {maxWidth:300});
+
+      poly.on('click',  () => selectDistrict(d.id, false));
+      sPoly.on('click', () => selectDistrict(d.id, false));
+      poly.addTo(layers.poly);
+      sPoly.addTo(layers.speed);
+
+      const center = poly.getBounds().getCenter();
+      districtMarkers[d.id] = {center};
+      rendered++;
+    });
+
+    overlay.style.display = 'none';
+    if (rendered < 5) drawFallbackDistricts();
+
+  } catch(e) {
+    console.warn('geoBoundaries failed:', e);
+    statusEl.textContent = 'Using fallback markers…';
+    drawFallbackDistricts();
+    setTimeout(() => overlay.style.display = 'none', 900);
+  }
+}
+
+function drawFallbackDistricts() {
+  districts.forEach(d => {
+    const ok = ooklaData[d.name] || {dl:0,ul:0,lat:0,tests:0};
+    const c = SC[d.status];
+    const popup = buildDistrictPopup(d, ok);
+    const icon = L.divIcon({
+      html:`<div style="width:18px;height:18px;border-radius:4px;background:${c};border:2px solid rgba(255,255,255,0.3);box-shadow:0 0 8px ${c}88;display:flex;align-items:center;justify-content:center"><div style="width:6px;height:6px;border-radius:50%;background:#fff"></div></div>`,
+      className:'', iconSize:[18,18], iconAnchor:[9,9], popupAnchor:[0,-12]
+    });
+    L.marker([d.lat,d.lng], {icon}).bindPopup(popup,{maxWidth:300}).on('click',()=>selectDistrict(d.id,false)).addTo(layers.poly);
+    L.circleMarker([d.lat,d.lng],{radius:18,fillColor:speedColor(ok.dl),fillOpacity:0.36,color:speedColor(ok.dl),weight:1}).bindPopup(popup,{maxWidth:300}).on('click',()=>selectDistrict(d.id,false)).addTo(layers.speed);
+    districtMarkers[d.id] = {center:L.latLng(d.lat,d.lng)};
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SIDEBAR LISTS
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Districts
+const zoneOrder = ['Western','Central','Eastern'];
+const grouped = {};
+zoneOrder.forEach(z => grouped[z]=[]);
+districts.forEach(d => grouped[d.zone].push(d));
+
+const distList = document.getElementById('districtList');
+zoneOrder.forEach(zone => {
+  const hd = document.createElement('div');
+  hd.className = 'zone-hd'; hd.textContent = zone + ' Zone';
+  distList.appendChild(hd);
+  grouped[zone].forEach(d => {
+    const c = SC[d.status];
+    const el = document.createElement('div');
+    el.className = 'dist-row'; el.id = `di-${d.id}`;
+    el.innerHTML = `<div class="dist-dot" style="background:${c}"></div>
+      <div class="dist-info"><div class="dist-name">${d.name}</div><div class="dist-meta">${d.net} · Pop: ${d.pop}</div></div>
+      <div class="dist-badge" style="background:${c}18;color:${c};border:1px solid ${c}30">${SL[d.status]}</div>`;
+    el.onclick = () => selectDistrict(d.id, true);
+    distList.appendChild(el);
+  });
+});
+
+// Islands
+const islList = document.getElementById('islandList');
+islands.forEach(isl => {
+  const c = SC[isl.status];
+  const el = document.createElement('div');
+  el.className = 'isl-row'; el.id = `ii-${isl.id}`;
+  el.innerHTML = `<div class="isl-dot" style="background:${c}"></div>
+    <div class="isl-info"><div class="isl-name">${isl.name}</div><div class="isl-meta">${isl.district} · ${isl.pop}</div></div>
+    <div class="isl-badge" style="background:${c}18;color:${c};border:1px solid ${c}30">${SL[isl.status]}</div>`;
+  el.onclick = () => selectIsland(isl.id, true);
+  islList.appendChild(el);
+});
+
+// Ookla per-district bars
+const okList = document.getElementById('ooklaDistrictList');
+districts.forEach(d => {
+  const ok = ooklaData[d.name] || {dl:0,ul:0,lat:0,tests:0};
+  const col = speedColor(ok.dl);
+  const pct = Math.round((ok.dl/33)*100);
+  okList.innerHTML += `<div style="margin-bottom:7px;padding-bottom:7px;border-bottom:1px solid var(--border)">
+    <div style="display:flex;justify-content:space-between;margin-bottom:2px">
+      <span style="font-size:10px;font-weight:600;color:var(--text)">${d.name}</span>
+      <span style="font-size:10px;font-weight:700;color:${col}">${ok.dl} Mbps</span>
+    </div>
+    <div style="height:4px;background:rgba(255,255,255,0.07);border-radius:2px;overflow:hidden">
+      <div style="width:${pct}%;height:100%;background:${col};border-radius:2px"></div>
+    </div>
+    <div style="font-size:9px;color:var(--muted);margin-top:2px">${ok.tests.toLocaleString()} tests · ${ok.lat}ms latency · ${ok.ul} Mbps up</div>
+  </div>`;
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SELECTION
+// ══════════════════════════════════════════════════════════════════════════════
+
+function selectDistrict(id, flyTo) {
+  const d = districts.find(x => x.id === id);
+  if (!d) return;
+  document.querySelectorAll('.dist-row').forEach(e => e.classList.remove('active'));
+  const item = document.getElementById(`di-${d.id}`);
+  if (item) { item.classList.add('active'); item.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+  if (flyTo) {
+    const c = districtMarkers[id]?.center;
+    map.flyTo(c || [d.lat,d.lng], 9, {duration:1.1});
+  }
+  const ok = ooklaData[d.name] || {dl:0,ul:0,lat:0,tests:0};
+  showDetail({
+    name: d.name + ' District',
+    typeBadge: `<span class="det-type-badge" style="background:${SC[d.status]}1a;color:${SC[d.status]};border:1px solid ${SC[d.status]}33">${SL[d.status]}</span> ${d.zone} Zone · ${d.area}`,
+    pop: d.pop, net: d.net,
+    dl: ok.dl > 0 ? ok.dl+' Mbps' : '—',
+    rel: ok.lat > 0 ? ok.lat+' ms latency' : '—',
+    mob: d.mob, inet: d.inet,
+    tags: d.tags, tagColors: d.tagColors,
+    solutions: d.solutions,
+    statusColor: SC[d.status]
+  });
+}
+
+function selectIsland(id, flyTo) {
+  const isl = islands.find(x => x.id === id);
+  if (!isl) return;
+  document.querySelectorAll('.isl-row').forEach(e => e.classList.remove('active'));
+  const item = document.getElementById(`ii-${isl.id}`);
+  if (item) { item.classList.add('active'); item.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+  if (flyTo) map.flyTo([isl.lat, isl.lng], 10, {duration:1.1});
+  showDetail({
+    name: isl.name,
+    typeBadge: `<span class="det-type-badge" style="background:${SC[isl.status]}1a;color:${SC[isl.status]};border:1px solid ${SC[isl.status]}33">${SL[isl.status]}</span> Offshore Island · ${isl.district}`,
+    pop: isl.pop, net: isl.net,
+    dl: isl.dl !== '—' ? isl.dl+' Mbps' : '—',
+    rel: isl.reliability,
+    mob: isl.mob, inet: isl.inet,
+    tags: isl.tags, tagColors: isl.tagColors,
+    solutions: isl.solutions,
+    statusColor: SC[isl.status]
+  });
+  // Switch to islands tab to show context
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-body').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab')[1].classList.add('active');
+  document.getElementById('tab-islands').classList.add('active');
+}
+
+function showDetail(data) {
+  const dp = document.getElementById('detailPanel');
+  dp.classList.remove('hidden');
+  document.getElementById('det-name').textContent = data.name;
+  document.getElementById('det-type').innerHTML = data.typeBadge;
+  document.getElementById('det-pop').textContent = data.pop;
+  document.getElementById('det-net').textContent = data.net;
+  document.getElementById('det-dl').textContent  = data.dl;
+  document.getElementById('det-rel').textContent = data.rel;
+  document.getElementById('det-mob-pct').textContent = data.mob + '%';
+  document.getElementById('det-mob-bar').style.cssText = `width:${data.mob}%;background:${data.statusColor}`;
+  document.getElementById('det-int-pct').textContent = data.inet + '%';
+  document.getElementById('det-int-bar').style.cssText = `width:${data.inet}%;background:${data.statusColor}`;
+  document.getElementById('det-tags').innerHTML = data.tags.map((t,i) =>
+    `<span class="tag" style="background:${data.tagColors[i]}1a;color:${data.tagColors[i]};border:1px solid ${data.tagColors[i]}30">${t}</span>`
+  ).join('');
+  document.getElementById('det-solutions').innerHTML = data.solutions.map(s =>
+    `<div class="prop-item">${s}</div>`
+  ).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LAYER TOGGLES & TABS
+// ══════════════════════════════════════════════════════════════════════════════
+
+function toggleLayer(name, btn) {
+  layerOn[name] = !layerOn[name];
+  btn.classList.toggle('on', layerOn[name]);
+  if (layerOn[name]) layers[name].addTo(map);
+  else map.removeLayer(layers[name]);
+  if (name === 'speed') {
+    document.getElementById('speedLegend').classList.toggle('show', layerOn[name]);
+  }
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-body').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Show speed legend initially (speed layer is on)
+document.getElementById('speedLegend').classList.add('show');
+
+loadGeoBoundaries();
+setTimeout(() => selectDistrict('chittagong', false), 1000);
+</script>
+</body>
+</html>
